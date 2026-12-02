@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard - Indian Nutrition Tracker</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h2>Welcome, <span id="user-display">User</span></h2>
+    <div>
+      <input type="date" id="date-picker">
+      <button onclick="logout()" class="btn-secondary">Logout</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Column: Search & Add Food -->
+    <section class="card">
+      <h3>Add Food (INDB Database)</h3>
+      <input type="text" id="food-search" placeholder="Search e.g. Chapati, Dal, Paneer, Chai...">
+      <ul id="search-results" class="results-list"></ul>
+
+      <div id="selected-food-box" class="hidden">
+        <h4 id="selected-food-name"></h4>
+        <div class="row">
+          <select id="meal-type">
+            <option value="Breakfast">Breakfast</option>
+            <option value="Lunch">Lunch</option>
+            <option value="Dinner">Dinner</option>
+            <option value="Snack">Snack</option>
+          </select>
+          <select id="unit-type">
+            <option value="serving">Serving</option>
+            <option value="grams">Grams (g)</option>
+          </select>
+          <input type="number" id="quantity" value="1" step="0.5" min="0.1">
+        </div>
+        <button onclick="logFood()">Add to Daily Log</button>
+      </div>
+    </section>
+
+    <!-- Right Column: Daily Summary & History -->
+    <section class="card">
+      <h3>Daily Nutrition Summary</h3>
+      <div class="summary-boxes">
+        <div class="stat">Calories: <strong id="sum-cal">0</strong> / <span id="goal-cal">2000</span> kcal</div>
+        <div class="stat">Protein: <strong id="sum-pro">0</strong> / <span id="goal-pro">100</span> g</div>
+        <div class="stat">Carbs: <strong id="sum-carb">0</strong> g</div>
+        <div class="stat">Fat: <strong id="sum-fat">0</strong> g</div>
+      </div>
+
+      <h3>Logged Meals</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Meal</th>
+            <th>Food</th>
+            <th>Qty</th>
+            <th>Kcal</th>
+            <th>Protein</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="logs-body"></tbody>
+      </table>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
