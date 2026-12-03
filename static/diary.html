@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diary — NutriMeter</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="diary">
+  <div class="layout">
+    <!-- Cronometer-style Dark Sidebar -->
+    <aside class="sidebar">
+      <div class="sb-brand">🎯 <span>NutriMeter</span></div>
+      <nav class="sb-nav">
+        <a href="/diary" class="active"><span>📋</span> Diary</a>
+        <a href="/trends"><span>📈</span> Trends & History</a>
+        <a href="/profile"><span>⚖️</span> Targets & BMI</a>
+      </nav>
+      <div class="sb-footer">
+        <div class="sb-user">Signed in as <strong id="user-display">User</strong></div>
+        <button class="sb-logout" onclick="logout()">Log Out</button>
+      </div>
+    </aside>
+
+    <!-- Main Center + Right Utility Column -->
+    <main class="workspace">
+      <div class="center-col">
+        <!-- 1. ENERGY SUMMARY & MACROS (Cronometer Top Card) -->
+        <section class="card">
+          <div class="energy-layout">
+            <div class="energy-left">
+              <div class="sec-title">Energy Summary</div>
+              <div class="rings-row">
+                <div class="ring-box">
+                  <svg viewBox="0 0 100 100" class="donut">
+                    <circle class="d-bg" cx="50" cy="50" r="40"></circle>
+                    <circle id="ring-consumed" class="d-fill consumed" cx="50" cy="50" r="40"></circle>
+                  </svg>
+                  <div class="donut-text"><strong id="val-consumed">0</strong><span>kcal</span></div>
+                  <div class="donut-lbl">Consumed</div>
+                </div>
+
+                <div class="ring-box">
+                  <svg viewBox="0 0 100 100" class="donut">
+                    <circle class="d-bg" cx="50" cy="50" r="40"></circle>
+                    <circle class="d-fill target" cx="50" cy="50" r="40" style="stroke-dashoffset:0;"></circle>
+                  </svg>
+                  <div class="donut-text"><strong id="val-target">2000</strong><span>kcal</span></div>
+                  <div class="donut-lbl">Target</div>
+                </div>
+
+                <div class="ring-box">
+                  <svg viewBox="0 0 100 100" class="donut">
+                    <circle class="d-bg" cx="50" cy="50" r="40"></circle>
+                    <circle id="ring-rem" class="d-fill rem" cx="50" cy="50" r="40"></circle>
+                  </svg>
+                  <div class="donut-text"><strong id="val-rem">2000</strong><span>kcal</span></div>
+                  <div class="donut-lbl" id="lbl-rem">Remaining</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="energy-right">
+              <div class="sec-head">
+                <div class="sec-title">Macronutrient Targets</div>
+                <span class="sub-tag">Consumed</span>
+              </div>
+
+              <div class="macro-row">
+                <div class="m-info"><span><strong>Energy</strong> <span id="m-cal">0 / 2000 kcal</span></span><strong id="p-cal">0%</strong></div>
+                <div class="track"><div id="b-cal" class="fill f-energy"></div></div>
+              </div>
+              <div class="macro-row">
+                <div class="m-info"><span><strong>Protein</strong> <span id="m-pro">0 / 100 g</span></span><strong id="p-pro">0%</strong></div>
+                <div class="track"><div id="b-pro" class="fill f-pro"></div></div>
+              </div>
+              <div class="macro-row">
+                <div class="m-info"><span><strong>Net Carbs</strong> <span id="m-carb">0 / 220 g</span></span><strong id="p-carb">0%</strong></div>
+                <div class="track"><div id="b-carb" class="fill f-carb"></div></div>
+              </div>
+              <div class="macro-row">
+                <div class="m-info"><span><strong>Fat</strong> <span id="m-fat">0 / 65 g</span></span><strong id="p-fat">0%</strong></div>
+                <div class="track"><div id="b-fat" class="fill f-fat"></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ADD FOOD (Dual INDB + FatSecret API Switch) -->
+        <section class="card">
+          <div class="sec-head">
+            <div class="sec-title">Add Food to Diary</div>
+            <div class="source-switch">
+              <button id="src-indb" class="active" onclick="setSource('indb')">🇮🇳 Indian DB (1,014)</button>
+              <button id="src-fatsecret" onclick="setSource('fatsecret')">🌐 FatSecret API</button>
+            </div>
+          </div>
+
+          <div class="search-bar-row">
+            <input type="text" id="food-search" placeholder="Search Chapati, Dal, Paneer, Milk..." autocomplete="off">
+            <button id="fs-search-btn" class="btn-coral hidden" style="width:auto;margin:0;" onclick="runFatSecretSearch()">Search API</button>
+          </div>
+          <div id="search-status" class="search-status"></div>
+          <ul id="search-results" class="search-list"></ul>
+
+          <!-- Selected Food Configurator -->
+          <div id="selected-box" class="selected-panel hidden">
+            <div class="sec-head" style="margin-bottom:8px;">
+              <strong id="sel-name"></strong>
+              <button class="btn-x" onclick="clearSelected()">✕</button>
+            </div>
+            <div class="form-row">
+              <div>
+                <label>Meal</label>
+                <select id="meal-type">
+                  <option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option>
+                </select>
+              </div>
+              <div>
+                <label>Serving / Unit</label>
+                <select id="serving-select" onchange="updatePreview()"></select>
+              </div>
+              <div style="max-width:110px;">
+                <label>Qty</label>
+                <input type="number" id="qty-input" value="1" step="0.5" min="0.1" oninput="updatePreview()">
+              </div>
+            </div>
+            <div id="sel-preview" class="preview-strip"></div>
+            <button class="btn-coral" onclick="submitFoodLog()">+ Add to Diary</button>
+          </div>
+        </section>
+
+        <!-- 3. DIARY LOG LIST -->
+        <section class="card">
+          <div class="sec-head">
+            <div class="sec-title">Food Diary</div>
+            <span id="diary-count" class="sub-tag">0 items</span>
+          </div>
+          <div id="diary-list"></div>
+        </section>
+
+        <!-- 4. NUTRIENT TARGETS (Cronometer Highlighted Rings + Lipids) -->
+        <section class="card">
+          <div class="sec-head">
+            <div class="sec-title">Nutrient Targets</div>
+            <span class="sub-tag">Widely Available Micros (INDB + FatSecret)</span>
+          </div>
+
+          <div class="score-banner">
+            <div class="ring-box sm">
+              <svg viewBox="0 0 100 100" class="donut">
+                <circle class="d-bg" cx="50" cy="50" r="40"></circle>
+                <circle id="ring-score" class="d-fill score" cx="50" cy="50" r="40"></circle>
+              </svg>
+              <div class="donut-text"><strong id="val-score">0%</strong></div>
+              <div class="donut-lbl">All Targets</div>
+            </div>
+            <div class="score-meta">
+              <h4>Daily Micronutrient Score</h4>
+              <p>Average completion across the 8 essential vitamins & minerals tracked below.</p>
+            </div>
+          </div>
+
+          <div class="sec-title" style="font-size:14px;margin:16px 0 12px;">Highlighted Nutrients</div>
+          <div id="highlighted-rings" class="hl-grid"></div>
+
+          <div class="sec-title" style="font-size:14px;margin:20px 0 10px;">Lipids & Sugars</div>
+          <div id="lipids-bars" class="lipids-grid"></div>
+        </section>
+      </div>
+
+      <!-- Right Panel (Cronometer Style) -->
+      <aside class="right-col">
+        <section class="card date-card">
+          <div class="date-nav">
+            <button class="icon-btn" onclick="shiftDate(-1)">‹</button>
+            <input type="date" id="date-picker">
+            <button class="icon-btn" onclick="shiftDate(1)">›</button>
+          </div>
+          <button class="btn-outline-sm" onclick="copyYesterday()">📋 Copy Yesterday's Diary</button>
+        </section>
+
+        <section class="card">
+          <div class="sec-title" style="font-size:13px;color:var(--muted);">DAILY TARGET SNAPSHOT</div>
+          <div class="snap-row"><span>Calorie Target</span><strong id="snap-cal">2000 kcal</strong></div>
+          <div class="snap-row"><span>Protein Target</span><strong id="snap-pro">100 g</strong></div>
+          <div class="snap-row"><span>Current BMI</span><strong id="snap-bmi">--</strong></div>
+          <a href="/profile" class="btn-outline-sm" style="display:block;text-align:center;text-decoration:none;margin-top:10px;">⚙ Edit Targets & BMI</a>
+        </section>
+
+        <section class="card">
+          <div class="sec-head" style="margin-bottom:8px;">
+            <div class="sec-title" style="font-size:14px;">💧 Water</div>
+            <strong id="water-label" style="font-size:13px;color:#0284c7;">0 / 2500 ml</strong>
+          </div>
+          <div class="track" style="margin-bottom:10px;"><div id="bar-water" class="fill" style="background:#0ea5e9;"></div></div>
+          <div class="form-row">
+            <button class="btn-outline-sm" onclick="addWater(-250)">-250ml</button>
+            <button class="btn-coral" style="margin:0;padding:7px;" onclick="addWater(250)">+250ml</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trends & History — NutriMeter</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="trends">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">🎯 <span>NutriMeter</span></div>
+      <nav class="sb-nav">
+        <a href="/diary"><span>📋</span> Diary</a>
+        <a href="/trends" class="active"><span>📈</span> Trends & History</a>
+        <a href="/profile"><span>⚖️</span> Targets & BMI</a>
+      </nav>
+      <div class="sb-footer">
+        <button class="sb-logout" onclick="logout()">Log Out</button>
+      </div>
+    </aside>
+
+    <main class="single-workspace">
+      <div class="sec-head" style="margin-bottom:16px;">
+        <div>
+          <h2 style="margin:0;">7-Day Average Performance & SQL History</h2>
+          <small style="color:var(--muted);">Rolling 7-day macros, micronutrients & past daily logs</small>
+        </div>
+        <a href="/api/export/csv" class="btn-coral" style="width:auto;margin:0;text-decoration:none;">⬇ Export CSV</a>
+      </div>
+
+      <div class="kpi-row">
+        <div class="card kpi"><span>🔥 Logging Streak</span><strong id="t-streak">0 days</strong></div>
+        <div class="card kpi"><span>📅 Logged (Last 7d)</span><strong id="t-active">0 / 7</strong></div>
+        <div class="card kpi"><span>⚡ 7d Avg Energy</span><strong id="t-kcal">0 kcal</strong></div>
+        <div class="card kpi"><span>💪 7d Avg Protein</span><strong id="t-pro">0 g</strong></div>
+      </div>
+
+      <section class="card" style="margin-bottom:18px;">
+        <div class="sec-head">
+          <div class="sec-title">Last 7 Days Trend</div>
+          <select id="trend-metric" style="width:auto;margin:0;" onchange="renderTrendChart()">
+            <option value="kcal">Calories (kcal)</option>
+            <option value="protein">Protein (g)</option>
+            <option value="carb">Carbs (g)</option>
+            <option value="fat">Fat (g)</option>
+            <option value="water">Water (ml)</option>
+          </select>
+        </div>
+        <div id="trend-chart" class="bar-chart"></div>
+      </section>
+
+      <section class="card" style="margin-bottom:18px;">
+        <div class="sec-title" style="margin-bottom:12px;">7-Day Average Highlighted Nutrients</div>
+        <div id="trend-rings" class="hl-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-title" style="margin-bottom:12px;">Past Days History (SQLite)</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Items</th><th>Calories</th><th>Protein</th><th>Carbs / Fat</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
