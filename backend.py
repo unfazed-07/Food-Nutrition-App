@@ -4,35 +4,23 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import secrets
+import shutil
 import sqlite3
 import time
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 
-import pandas as pd
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-import shutil
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SOURCE_DB = os.path.join(BASE_DIR, "nutrition.db")
-if os.environ.get("VERCEL"):
-    DB = "/tmp/nutrition.db"
-    if not os.path.exists(DB) and os.path.exists(SOURCE_DB):
-        shutil.copy2(SOURCE_DB, DB)
-else:
-    DB = SOURCE_DB
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB = os.path.join(BASE_DIR, "nutrition.db")
-EXCEL_FILE = os.path.join(BASE_DIR, "INDB.xlsx")
 ENV_FILE = os.path.join(BASE_DIR, ".env")
 
-# Load .env cleanly without external dependencies
 if os.path.exists(ENV_FILE):
     with open(ENV_FILE, "r", encoding="utf-8") as f:
         for line in f:
@@ -41,10 +29,17 @@ if os.path.exists(ENV_FILE):
                 k, v = line.split("=", 1)
                 os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
-app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "static"), static_url_path="")
-app.secret_key = os.environ.get("SECRET_KEY", "nutritrack-crono-secret-key")
+# Use writable /tmp/nutrition.db on Vercel, local nutrition.db on Windows/Mac
+if os.environ.get("VERCEL"):
+    DB = "/tmp/nutrition.db"
+    if not os.path.exists(DB) and os.path.exists(SOURCE_DB):
+        shutil.copy2(SOURCE_DB, DB)
+else:
+    DB = SOURCE_DB
 
-# Widely available nutrients shared 1-to-1 by INDB and FatSecret food.get.v2
+app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "static"), static_url_path="")
+app.secret_key = os.environ.get("SECRET_KEY", "nutrimeter-crono-secret-key")
+
 SHARED_MICROS = [
     "fibre_g", "sugar_g", "sat_fat_g", "cholesterol_mg",
     "calcium_mg", "iron_mg", "potassium_mg", "sodium_mg",
@@ -62,87 +57,85 @@ def db():
 def safe_float(val, default=0.0):
     try:
         v = float(val)
-        return default if pd.isna(v) else v
+        return default if math.isnan(v) or math.isinf(v) else v
     except (TypeError, ValueError):
         return default
 
 
 def init_db():
     with db() as conn:
-        # Ensure user profile columns exist
-        u_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
-        for col in [
-            "height_cm REAL", "weight_kg REAL", "age INTEGER DEFAULT 20",
-            "gender TEXT DEFAULT 'male'", "activity REAL DEFAULT 1.55",
-            "goal_rate REAL DEFAULT 0", "bmi REAL", "water_goal_ml INTEGER DEFAULT 2500",
-        ]:
-            if col.split()[0] not in u_cols:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS foods (
+                food_code TEXT PRIMARY KEY,
+                food_name TEXT NOT NULL,
+                energy_kcal REAL NOT NULL,
+                protein_g REAL NOT NULL,
+                carb_g REAL NOT NULL,
+                fat_g REAL NOT NULL,
+                fibre_g REAL NOT NULL,
+                calcium_mg REAL NOT NULL,
+                iron_mg REAL NOT NULL,
+                servings_unit TEXT,
+                unit_serving_kcal REAL,
+                unit_serving_protein_g REAL,
+                unit_serving_carb_g REAL,
+                unit_serving_fat_g REAL,
+                unit_serving_fibre_g REAL,
+                source TEXT NOT NULL DEFAULT 'indb',
+                shared_micros_json TEXT
+            );
 
-        # Ensure meal_logs supports custom serving labels & exact micros snapshot
-        m_cols = {r["name"] for r in conn.execute("PRAGMA table_info(meal_logs)")}
-        for col in ["serving_label TEXT", "micros_json TEXT"]:
-            if col.split()[0] not in m_cols:
-                conn.execute(f"ALTER TABLE meal_logs ADD COLUMN {col}")
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                daily_calorie_goal REAL NOT NULL DEFAULT 2000,
+                daily_protein_goal REAL NOT NULL DEFAULT 100,
+                height_cm REAL,
+                weight_kg REAL,
+                age INTEGER DEFAULT 20,
+                gender TEXT DEFAULT 'male',
+                activity REAL DEFAULT 1.55,
+                goal_rate REAL DEFAULT 0,
+                bmi REAL,
+                water_goal_ml INTEGER DEFAULT 2500,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
 
-        # Ensure foods stores unified shared micros JSON + source
-        f_cols = {r["name"] for r in conn.execute("PRAGMA table_info(foods)")}
-        for col in ["source TEXT DEFAULT 'indb'", "shared_micros_json TEXT"]:
-            if col.split()[0] not in f_cols:
-                conn.execute(f"ALTER TABLE foods ADD COLUMN {col}")
+            CREATE TABLE IF NOT EXISTS meal_logs (
+                log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                food_code TEXT NOT NULL,
+                log_date TEXT NOT NULL,
+                meal_type TEXT NOT NULL,
+                quantity REAL NOT NULL,
+                unit_type TEXT NOT NULL,
+                serving_label TEXT,
+                total_kcal REAL NOT NULL,
+                total_protein_g REAL NOT NULL,
+                total_carb_g REAL NOT NULL,
+                total_fat_g REAL NOT NULL,
+                micros_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+                FOREIGN KEY (food_code) REFERENCES foods(food_code)
+            );
 
-        conn.execute("""
             CREATE TABLE IF NOT EXISTS water_logs (
                 user_id INTEGER NOT NULL,
                 log_date TEXT NOT NULL,
                 ml INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (user_id, log_date),
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-            )
+            );
         """)
 
-        # One-time sync of widely available micros from INDB.xlsx
-        missing = conn.execute(
-            "SELECT COUNT(*) FROM foods WHERE source = 'indb' AND shared_micros_json IS NULL"
-        ).fetchone()[0]
-        if missing > 0 and os.path.exists(EXCEL_FILE):
-            df = pd.read_excel(EXCEL_FILE, sheet_name="Nutrient Data")
-            updates = []
-            for _, r in df.iterrows():
-                code = str(r["food_code"]).strip()
 
-                def extract(prefix=""):
-                    return {
-                        "fibre_g": round(safe_float(r.get(f"{prefix}fibre_g")), 2),
-                        "sugar_g": round(safe_float(r.get(f"{prefix}freesugar_g")), 2),
-                        "sat_fat_g": round(safe_float(r.get(f"{prefix}sfa_mg")) / 1000.0, 2),
-                        "cholesterol_mg": round(safe_float(r.get(f"{prefix}cholesterol_mg")), 2),
-                        "calcium_mg": round(safe_float(r.get(f"{prefix}calcium_mg")), 2),
-                        "iron_mg": round(safe_float(r.get(f"{prefix}iron_mg")), 2),
-                        "potassium_mg": round(safe_float(r.get(f"{prefix}potassium_mg")), 2),
-                        "sodium_mg": round(safe_float(r.get(f"{prefix}sodium_mg")), 2),
-                        "vit_a_ug": round(safe_float(r.get(f"{prefix}vita_ug")), 2),
-                        "vit_c_mg": round(safe_float(r.get(f"{prefix}vitc_mg")), 2),
-                        "vit_d_ug": round(
-                            safe_float(r.get(f"{prefix}vitd2_ug")) + safe_float(r.get(f"{prefix}vitd3_ug")), 2
-                        ),
-                    }
-
-                g100 = extract("")
-                serv = extract("unit_serving_")
-                # Fallback to per-100g if unit serving is all zeros
-                if sum(serv.values()) == 0:
-                    serv = g100
-                updates.append((json.dumps({"g100": g100, "serv": serv}), code))
-            conn.executemany("UPDATE foods SET shared_micros_json = ? WHERE food_code = ?", updates)
-
-
-# --- FatSecret REST API OAuth 1.0 Client (Standard Library Only) ---
 def fatsecret_call(extra_params):
     key = os.environ.get("FATSECRET_CONSUMER_KEY", "").strip()
     secret = os.environ.get("FATSECRET_CONSUMER_SECRET", "").strip()
     if not key or not secret or "your_consumer" in key:
-        return None, "Set FATSECRET_CONSUMER_KEY and FATSECRET_CONSUMER_SECRET in your .env file."
+        return None, "Set FATSECRET_CONSUMER_KEY and FATSECRET_CONSUMER_SECRET in environment variables."
 
     url = "https://platform.fatsecret.com/rest/server.api"
     params = {
@@ -181,7 +174,6 @@ def no_cache(response):
     return response
 
 
-# --- Pages ---
 def protected(page):
     return send_from_directory(app.static_folder, page) if "user_id" in session else redirect("/")
 
@@ -206,7 +198,6 @@ def page_profile():
     return protected("profile.html")
 
 
-# --- Auth ---
 @app.post("/api/register")
 def register():
     d = request.get_json(silent=True) or {}
@@ -241,7 +232,6 @@ def logout():
     return jsonify({"ok": True})
 
 
-# --- Profile & BMI ---
 @app.route("/api/profile", methods=["GET", "POST"])
 def profile():
     uid = session.get("user_id")
@@ -280,7 +270,6 @@ def profile():
     })
 
 
-# --- Hybrid Food Search (INDB Local SQL + FatSecret API) ---
 @app.get("/api/foods/indb")
 def search_indb():
     q = request.args.get("q", "").strip()
@@ -365,7 +354,6 @@ def get_fatsecret_food(food_id):
     })
 
 
-# --- Diary Meal Logs & Hydration ---
 @app.route("/api/logs", methods=["GET", "POST"])
 def logs():
     uid = session.get("user_id")
@@ -417,7 +405,6 @@ def logs():
                 "water_ml": water["ml"] if water else 0,
             })
 
-        # POST: Log either an INDB food or a FatSecret food
         d = request.get_json(silent=True) or {}
         source = d.get("source", "indb")
         qty = float(d["quantity"])
@@ -432,7 +419,6 @@ def logs():
             micros = {k: round(safe_float(s["micros"].get(k)) * qty, 2) for k in SHARED_MICROS}
             label = f"{qty:g} × {s['description']}"
 
-            # Cache FatSecret food in SQLite foods table so FK & offline history work seamlessly
             conn.execute(
                 """INSERT OR REPLACE INTO foods
                    (food_code, food_name, energy_kcal, protein_g, carb_g, fat_g, fibre_g,
@@ -547,7 +533,6 @@ def update_water():
     return jsonify({"water_ml": new_ml})
 
 
-# --- 7-Day Trends, Averages & SQL History ---
 @app.get("/api/trends")
 def trends():
     uid = session.get("user_id")
@@ -655,6 +640,7 @@ def export_csv():
     return Response(out.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=nutrition_diary.csv"})
 
 
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     app.run(debug=True, port=5000)
