@@ -16,6 +16,17 @@ import pandas as pd
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import shutil
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SOURCE_DB = os.path.join(BASE_DIR, "nutrition.db")
+if os.environ.get("VERCEL"):
+    DB = "/tmp/nutrition.db"
+    if not os.path.exists(DB) and os.path.exists(SOURCE_DB):
+        shutil.copy2(SOURCE_DB, DB)
+else:
+    DB = SOURCE_DB
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE_DIR, "nutrition.db")
 EXCEL_FILE = os.path.join(BASE_DIR, "INDB.xlsx")
