@@ -88,6 +88,7 @@ function initDiary() {
   picker.addEventListener("change", loadDiary);
 
   const search = document.getElementById("food-search");
+  setSource("fatsecret");
   search.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && currentSource === "fatsecret") runFatSecretSearch();
   });
