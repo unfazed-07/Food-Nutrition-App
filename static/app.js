@@ -1,5 +1,4 @@
-let currentSource = "indb";
-let indbCache = [];
+let currentSource = "fatsecret";
 let selectedItem = null; // { source, food_code/food_id, food_name, servings: [...] }
 let trendData = null;
 
@@ -89,9 +88,6 @@ function initDiary() {
   picker.addEventListener("change", loadDiary);
 
   const search = document.getElementById("food-search");
-  search.addEventListener("input", () => {
-    if (currentSource === "indb") runIndbSearch();
-  });
   search.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && currentSource === "fatsecret") runFatSecretSearch();
   });
@@ -108,35 +104,13 @@ function shiftDate(days) {
 }
 
 function setSource(src) {
-  currentSource = src;
-  document.getElementById("src-indb").classList.toggle("active", src === "indb");
-  document.getElementById("src-fatsecret").classList.toggle("active", src === "fatsecret");
-  document.getElementById("fs-search-btn").classList.toggle("hidden", src !== "fatsecret");
-  document.getElementById("food-search").placeholder =
-    src === "indb" ? "Search Chapati, Dal, Paneer, Milk..." : "Search global/branded foods (e.g. Oats, Whey, Chicken)...";
+  currentSource = "fatsecret";
+  document.getElementById("src-fatsecret")?.classList.add("active");
+  document.getElementById("fs-search-btn")?.classList.remove("hidden");
+  document.getElementById("food-search").placeholder = "Search global/branded foods (e.g. Oats, Whey, Chicken)...";
   document.getElementById("search-results").innerHTML = "";
   document.getElementById("search-status").textContent = "";
   clearSelected();
-}
-
-async function runIndbSearch() {
-  const q = document.getElementById("food-search").value.trim();
-  const list = document.getElementById("search-results");
-  if (q.length < 2) return (list.innerHTML = "");
-
-  const res = await fetch(`/api/foods/indb?q=${encodeURIComponent(q)}`);
-  indbCache = await res.json();
-  list.innerHTML = indbCache.length
-    ? indbCache
-        .map(
-          (f, i) => `
-          <li onclick="selectIndb(${i})">
-            <strong>${f.food_name}</strong><br>
-            <small style="color:var(--muted);">1 ${f.servings_unit}: ${f.unit_serving_kcal} kcal, ${f.unit_serving_protein_g}g P • 100g: ${f.energy_kcal} kcal</small>
-          </li>`
-        )
-        .join("")
-    : `<li style="color:var(--muted);cursor:default;">No Indian DB matches — try switching to FatSecret API!</li>`;
 }
 
 async function runFatSecretSearch() {
@@ -165,20 +139,6 @@ async function runFatSecretSearch() {
         )
         .join("")
     : `<li style="color:var(--muted);cursor:default;">No FatSecret results found.</li>`;
-}
-
-function selectIndb(idx) {
-  const f = indbCache[idx];
-  selectedItem = {
-    source: "indb",
-    food_code: f.food_code,
-    food_name: f.food_name,
-    servings: [
-      { unit_type: "serving", description: `1 ${f.servings_unit}`, calories: f.unit_serving_kcal, protein: f.unit_serving_protein_g, carb: f.unit_serving_carb_g, fat: f.unit_serving_fat_g },
-      { unit_type: "grams", description: "Grams (g)", calories: f.energy_kcal / 100, protein: f.protein_g / 100, carb: f.carb_g / 100, fat: f.fat_g / 100 },
-    ],
-  };
-  openSelectedPanel();
 }
 
 async function selectFatSecret(foodId) {
